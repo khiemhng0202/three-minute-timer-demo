@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Three-minute timer live demo</title>
+<meta name="claude:search" content="Interactive 3D playback of a spring-and-balance-wheel mechanical timer that runs for three minutes and rings a bell. Viewers start, pause, speed up or skip the run, orbit the model and hover parts to name them, while a stopwatch, gear readouts and a progress bar track the run. Dark engineering viewer in the style of a CAD motion study.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* VOICE: a precise engineering bench test, calm and exact.
+   IDEA: a CAD motion-study window clamped beside a stopwatch on the bench.
+   PICTURE: the team's own 3D model, large, running its real 180 s motion law.
+   COLOUR and TYPE: graphite field, white acrylic and grey PLA parts, deck amber for the regulator, brass bell; Inter Tight, mono digits only on the stopwatch.
+   LAYOUT: viewer fills the left two thirds, stopwatch and controls in one column on the right; stacks under 900px. */
+:root{color-scheme:dark;--bg:#141619;--panel:#1b1e22;--line:#2b3036;--ink:#eef0f2;--mute:#9aa3ad;--amber:#f2a93b;--brass:#d2ad5c;--ok:#7fd1a8}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Inter Tight",system-ui,-apple-system,Segoe UI,sans-serif;overflow-x:clip}
+header{padding:18px max(3vw,16px) 10px;display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline;justify-content:space-between}
+h1{font-size:clamp(24px,3vw,34px);line-height:1.05;margin:0;font-weight:600;text-wrap:balance}
+header p{margin:0;color:var(--mute);font-size:15px;max-width:70ch}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;padding:8px max(3vw,16px) 16px}
+.stage{position:relative;min-height:520px;height:calc(100vh - 150px);max-height:860px;border-radius:14px;overflow:hidden;background:radial-gradient(120% 90% at 60% 35%,#2a2f35 0%,#16191c 70%);border:1px solid var(--line)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.views{position:absolute;top:12px;left:12px;display:flex;flex-wrap:wrap;gap:6px;z-index:3;max-width:calc(100% - 24px)}
+.chip{font:500 14px "Inter Tight",sans-serif;color:var(--ink);background:rgba(20,22,25,.78);border:1px solid var(--line);border-radius:999px;padding:0 14px;min-height:36px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:#111;border-color:var(--ink)}
+.chip:focus-visible,button:focus-visible,label:focus-within{outline:2px solid var(--amber);outline-offset:2px}
+.hint{position:absolute;left:12px;bottom:10px;font-size:13px;color:var(--mute);z-index:3;pointer-events:none}
+.tip{position:absolute;z-index:4;pointer-events:none;background:#0d0f11;border:1px solid var(--line);color:var(--ink);font-size:13px;padding:6px 9px;border-radius:8px;white-space:nowrap;display:none}
+.tip b{font-weight:600}.tip span{color:var(--mute)}
+.lab{position:absolute;z-index:2;pointer-events:none;font-size:13px;font-weight:500;color:var(--ink);transform:translate(-50%,-100%);white-space:nowrap;text-shadow:0 1px 3px #000,0 0 8px #000}
+.lab::after{content:"";display:block;width:1px;height:14px;margin:2px auto 0;background:rgba(238,240,242,.6)}
+.lab.reg{color:var(--amber)}.lab.bell{color:var(--brass)}
+.flash{position:absolute;inset:0;pointer-events:none;z-index:1;background:radial-gradient(40% 40% at var(--fx,70%) var(--fy,30%),rgba(242,190,90,.55),transparent 70%);opacity:0;transition:opacity .9s ease-out}
+.flash.on{opacity:1;transition:none}
+.load{position:absolute;inset:0;display:grid;place-items:center;z-index:5;color:var(--mute);font-size:15px;background:var(--bg)}
+.panel{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.clock{white-space:nowrap;font:700 clamp(40px,4.6vw,60px)/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.clock small{font-size:.38em;color:var(--mute);font-weight:500;letter-spacing:0}
+.status{margin-top:6px;font-size:15px;color:var(--mute);min-height:1.5em}
+.status.bell{color:var(--brass);font-weight:600}
+.bar{position:relative;height:30px;margin-top:14px}
+.track{position:absolute;left:0;right:0;top:10px;height:10px;border-radius:5px;background:#262a30;overflow:hidden}
+.fill{height:100%;width:0;background:linear-gradient(90deg,#c9cdd2,#fff)}
+.spec{position:absolute;top:6px;height:18px;background:rgba(127,209,168,.18);border-left:1px solid var(--ok);border-right:1px solid var(--ok)}
+.mk{position:absolute;top:4px;width:2px;height:22px;background:var(--amber)}
+.mk.bellmk{background:var(--brass)}
+.axis{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:2px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+button{font:600 16px "Inter Tight",sans-serif;min-height:46px;border-radius:10px;border:1px solid var(--line);background:#262a30;color:var(--ink);cursor:pointer}
+button.go{background:var(--amber);border-color:var(--amber);color:#1a1205}
+button:disabled{opacity:.45;cursor:default}
+.seg{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.seg .lbl{font-size:14px;color:var(--mute);margin-right:4px}
+.seg button{min-height:40px;padding:0 12px;font-size:15px;font-weight:500;flex:1}
+.seg button[aria-pressed=true]{background:var(--ink);color:#111;border-color:var(--ink)}
+.read{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:15px;margin:0}
+.read dt{color:var(--mute)}.read dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.read dd.reg{color:var(--amber)}
+h2{font-size:17px;margin:0 0 10px;font-weight:600}
+.train{list-style:none;margin:0;padding:0;font-size:14px}
+.train li{display:grid;grid-template-columns:1fr auto;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
+.train li:first-child{border-top:0}
+.train span:last-child{color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.train li.reg span:first-child{color:var(--amber)}
+.tog{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:15px}
+.tog label{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer}
+.tog input{width:18px;height:18px;accent-color:var(--amber)}
+footer{padding:4px max(3vw,16px) 28px;color:var(--mute);font-size:14px;max-width:1100px}
+footer p{margin:6px 0}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}.stage{height:62vh;min-height:360px}}
+@media(max-width:600px){.stage{height:56vh}.lab{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.flash{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Three-minute timer, running live</h1>
+  <p>The official SolidWorks model, driven by the same motion law as our CAD playback: a quarter turn of the knob, 360 balance swings, one bell.</p>
+</header>
+<main>
+  <section class="stage" id="stage" aria-label="3D model of the timer">
+    <div class="views" role="group" aria-label="View">
+      <button class="chip" data-view="full" aria-pressed="true">Full assembly</button>
+      <button class="chip" data-view="gears" aria-pressed="false">Gear train</button>
+      <button class="chip" data-view="bell" aria-pressed="false">Cam and bell</button>
+      <button class="chip" data-view="reg" aria-pressed="false">Escapement</button>
+    </div>
+    <div class="flash" id="flash"></div>
+    <div id="labels"></div>
+    <div class="tip" id="tip"></div>
+    <div class="hint">Drag to orbit, scroll or pinch to zoom, hover a part to name it</div>
+    <div class="load" id="load">Loading the CAD model…</div>
+  </section>
+  <aside class="panel">
+    <div class="card">
+      <div class="clock" id="clock">0:00.0<small> / 3:00</small></div>
+      <div class="status" id="status">Wound a quarter turn and ready to run.</div>
+      <div class="bar" aria-hidden="true">
+        <div class="track"><div class="fill" id="fill"></div></div>
+        <div class="spec" id="spec" title="Pass band 178 to 182 s"></div>
+        <div class="mk" id="mkLift" title="Cam meets hammer"></div>
+        <div class="mk bellmk" id="mkBell" title="Bell strikes"></div>
+      </div>
+      <div class="axis"><span>0 s</span><span>green band: 178–182 s pass</span><span>185 s</span></div>
+      <div class="btns">
+        <button class="go" id="play" disabled>Start</button>
+        <button id="reset" disabled>Rewind</button>
+      </div>
+      <div class="seg" role="group" aria-label="Speed">
+        <span class="lbl">Speed</span>
+        <button data-speed="1" aria-pressed="true">1×</button>
+        <button data-speed="4" aria-pressed="false">4×</button>
+        <button data-speed="12" aria-pressed="false">12×</button>
+      </div>
+      <div class="seg" role="group" aria-label="Skip">
+        <span class="lbl">Skip to</span>
+        <button data-jump="125">2:05 cam</button>
+        <button data-jump="170">2:50 bell</button>
+      </div>
+    </div>
+    <div class="card">
+      <dl class="read">
+        <dt>Knob unwound</dt><dd id="rKnob">0.0° of 90°</dd>
+        <dt>Escape wheel</dt><dd id="rEsc" class="reg">0.00 of 24 turns</dd>
+        <dt>Balance swings</dt><dd id="rBal" class="reg">0 of 360</dd>
+        <dt>Balance angle</dt><dd id="rAng" class="reg">0.0°</dd>
+        <dt>Hammer</dt><dd id="rHam">resting on bell</dd>
+      </dl>
+    </div>
+    <div class="card">
+      <h2>Why it lasts 180 s</h2>
+      <ul class="train">
+        <li><span>Main shaft, 72T drive gear</span><span>¼ turn per run</span></li>
+        <li><span>× 72/18 → shaft A</span><span>1 turn</span></li>
+        <li><span>× 48/18 → shaft B</span><span>2.67 turns</span></li>
+        <li><span>× 54/18 → shaft C</span><span>8 turns</span></li>
+        <li class="reg"><span>× 54/18 → 15T escape wheel</span><span>24 turns</span></li>
+        <li class="reg"><span>24 × 15 teeth, one per 0.5 s swing</span><span>360 × 0.5 s = 180 s</span></li>
+      </ul>
+    </div>
+    <div class="card tog">
+      <label><input type="checkbox" id="tFrame" checked> See-through frame</label>
+      <label><input type="checkbox" id="tLab" checked> Labels</label>
+      <label><input type="checkbox" id="tTick" checked> Ticking escapement</label>
+      <label><input type="checkbox" id="tSnd" checked> Sound</label>
+    </div>
+  </aside>
+</main>
+<footer>
+  <p>Geometry: the team's STL exports, laser-cut gear DXFs and part positions from "Parts at start.json". Bearings and screws are drawn from catalogue sizes. Motion: the angle law in profile75.py that drives Cam timer.SLDASM (main shaft 0.5°/s, balance ±6.4° at 2 Hz, cam-lifted gravity hammer). With "Ticking" on, the escape wheel advances half a tooth at each balance swing instead of turning smoothly; it lands on the CAD angle every 0.25 s.</p>
+  <p>This is a kinematic playback, as is the SolidWorks one: it shows the intended motion and timing, not spring force or friction. In this law the cam drops the hammer at 179.9 s; the CAD playback logged bell contact at 180.21 s.</p>
+</footer>
+<script src="three.min.js"></script>
+<script src="OrbitControls.js"></script>
+<script src="motion.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const M = window.TimerMotion;
+const T_REL = M.releaseTime(), T_LIFT = M.liftStart(), T_END = 180, SCALE = 185;
+$('spec').style.left = (178 / SCALE * 100) + '%'; $('spec').style.width = (4 / SCALE * 100) + '%';
+$('mkLift').style.left = (T_LIFT / SCALE * 100) + '%'; $('mkBell').style.left = (T_REL / SCALE * 100) + '%';
+
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.outputEncoding = THREE.sRGBEncoding;
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 1, 3000);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08; controls.minDistance = 90; controls.maxDistance = 900;
+scene.add(new THREE.HemisphereLight(0xf2f4f8, 0x30343a, 0.75));
+const key = new THREE.DirectionalLight(0xffffff, 0.85); key.position.set(160, 220, 260); scene.add(key);
+const fill = new THREE.DirectionalLight(0xd8e4ff, 0.35); fill.position.set(-220, -60, -180); scene.add(fill);
+const root = new THREE.Group(); root.position.set(0, 0, -39.5); scene.add(root);
+
+const C = { pale: 0xf3d29b, frame: 0x9aa1a9, print: 0xd9dde2, cut: 0xf3f1eb, reg: 0xf2a93b, brass: 0xd2ad5c, bearing: 0x8d959e, screw: 0x454b52 };
+const FRAME = /^(Front with|Rear with|Corner post|Twin bearing|Front screw|Rear and bell screw M3 x 8-[1-4])/;
+const REG = /^(G09|G10|G11|Rocking lever|Balance wheel)/;
+const BELL = /^(Bell cup|Gravity hammer)/;
+const KIND = { print: '3D printed PLA', cut: 'laser-cut 3 mm acrylic', bearing: 'bought bearing', screw: 'bought M3 screw' };
+const NICE = { G01: '72 tooth drive gear', G02: '18 tooth large pinion', G03: '48 tooth drive gear', G04: '18 tooth small pinion', G05: '54 tooth gear', G06: '18 tooth small pinion', G07: '54 tooth gear', G08: '18 tooth small pinion', G09: '15 tooth escape wheel', G10: '24 tooth balance gear', G11: '48 tooth balance gear' };
+
+const pivots = {}, parts = [];
+for (const [g, [x, y]] of Object.entries(M.AXES)) {
+  const p = new THREE.Group(); p.position.set(x, y, 0); root.add(p);
+  const inner = new THREE.Group(); inner.position.set(-x, -y, 0); p.add(inner);
+  pivots[g] = { p, inner };
+}
+let brakeMat = null;
+function matFor(o) {
+  let col = C[o.kind] || C.print, metal = 0, rough = 0.62;
+  if (FRAME.test(o.name)) col = o.kind === 'screw' ? C.screw : C.frame;
+  if (REG.test(o.name)) col = /^(G09|Rocking)/.test(o.name) ? C.reg : C.pale;
+  if (BELL.test(o.name)) { col = C.brass; metal = 0.35; rough = 0.4; }
+  if (o.kind === 'bearing') { metal = 0.55; rough = 0.35; }
+  if (o.kind === 'cut') rough = 0.35;
+  return new THREE.MeshStandardMaterial({ color: col, metalness: metal, roughness: rough, transparent: FRAME.test(o.name), opacity: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+}
+const edgeMat = new THREE.LineBasicMaterial({ color: 0x111316, transparent: true, opacity: 0.55 });
+
+async function load() {
+  const res = await fetch('model.json');
+  const total = +res.headers.get('Content-Length') || 2750000;
+  const reader = res.body.getReader(); const chunks = []; let got = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; $('load').textContent = 'Loading the CAD model… ' + (got / 1048576).toFixed(1) + ' of ' + (total / 1048576).toFixed(1) + ' MB'; }
+  const raw = new Uint8Array(got); let o = 0; for (const c of chunks) { raw.set(c, o); o += c.length; }
+  const J = JSON.parse(new TextDecoder().decode(raw)), man = J.parts, bin = atob(J.data), buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  for (const p of man) {
+    const pos = new Float32Array(buf.buffer.slice(p.v[0], p.v[0] + p.v[1] * 12));
+    const idx = new Uint32Array(buf.buffer.slice(p.f[0], p.f[0] + p.f[1] * 12));
+    let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g, 28), edgeMat);
+    g = g.toNonIndexed(); g.computeVertexNormals();
+    const mat = matFor(p); const mesh = new THREE.Mesh(g, mat);
+    mesh.userData = p; mesh.add(edges);
+    if (p.name.startsWith('Pause brake')) brakeMat = mat;
+    (p.group === 'static' ? root : pivots[p.group].inner).add(mesh);
+    g.computeBoundingBox(); p.box = g.boundingBox; p.mesh = mesh; p.edges = edges; p.frame = FRAME.test(p.name);
+    parts.push(p);
+  }
+  $('load').remove(); $('play').disabled = false; $('reset').disabled = false;
+  makeLabels(); applyView('full', true); resize(); apply(0);
+}
+
+/* labels on the drawing */
+const LAB = [
+  ['Balance wheel-1', 'Balance wheel', 'reg', 'bottom', 'full gears'], ['Balance wheel-1', 'Balance wheel (ghosted)', 'reg', 'top', 'reg'], ['G09', 'Escape wheel', 'reg', 'bottom', 'gears reg'], ['G11', '48T gear on rocker shaft', '', 'top', 'reg'],
+  ['Gravity hammer-1', 'Hammer', 'bell', 'top', 'full bell'], ['Bell cup-1', 'Bell', 'bell', 'top', 'full bell'], ['G01', '72T drive gear', '', 'top', 'full gears'],
+  ['Winding knob-1', 'Winding knob', '', 'bottom', 'gears'], ['Main shaft and end cam-1', 'Main shaft and end cam', '', 'bottom', 'bell']
+];
+const labels = [];
+function makeLabels() {
+  for (const [n, text, cls, at, views] of LAB) {
+    const p = parts.find(q => q.name === n); if (!p) continue;
+    const b = p.box, v = new THREE.Vector3((b.min.x + b.max.x) / 2, at === 'top' ? b.max.y : at === 'bottom' ? b.min.y : (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
+    const el = document.createElement('div'); el.className = 'lab ' + cls; el.textContent = text; $('labels').append(el);
+    labels.push({ el, v, p, views: views.split(' ') });
+  }
+}
+const tmp = new THREE.Vector3();
+function placeLabels() {
+  const show = $('tLab').checked, w = stage.clientWidth, h = stage.clientHeight;
+  for (const L of labels) {
+    if (!show || !L.p.mesh.visible || !L.views.includes(view)) { L.el.style.display = 'none'; continue; }
+    tmp.copy(L.v).applyMatrix4(root.matrixWorld).project(camera);
+    if (tmp.z > 1) { L.el.style.display = 'none'; continue; }
+    L.el.style.display = 'block'; L.el.style.left = ((tmp.x + 1) / 2 * w) + 'px'; L.el.style.top = ((1 - tmp.y) / 2 * h) + 'px';
+  }
+}
+
+/* views, like the A / G / B keys of the team's SolidWorks player */
+const VIEWS = {
+  full: { show: () => true, cam: [215, 130, 150], tgt: [0, 0, 0] },
+  gears: { show: p => /^(G0|G1|Shaft|Winding|Main shaft|Balance wheel|Rocking)/.test(p.name), cam: [205, 95, 120], tgt: [0, 0, 8] },
+  bell: { show: p => /^(Gravity hammer|Main shaft|Bell cup|Rear and bell screw M3 x 8-[56])/.test(p.name), cam: [0, 10, -190], tgt: [0, 8, -15] },
+  reg: { show: p => /^(G08|G09|G10|G11|Shaft D|Shaft E|Shaft H|Rocking|Balance wheel)/.test(p.name), cam: [-95, -25, -165], tgt: [-8, -8, 18] }
+};
+let view = 'full';
+function applyView(v, snap) {
+  view = v; const V = VIEWS[v];
+  document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === v));
+  for (const p of parts) p.mesh.visible = V.show(p);
+  setFrame();
+  const from = camera.position.clone(), to = new THREE.Vector3(...V.cam), t0 = controls.target.clone(), t1 = new THREE.Vector3(...V.tgt);
+  if (snap || matchMedia('(prefers-reduced-motion: reduce)').matches) { camera.position.copy(to); controls.target.copy(t1); controls.update(); return; }
+  const start = performance.now();
+  (function step(now) { const k = Math.min(1, (now - start) / 700), e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    camera.position.lerpVectors(from, to, e); controls.target.lerpVectors(t0, t1, e); controls.update(); if (k < 1) requestAnimationFrame(step); })(start);
+}
+function setFrame() {
+  const see = $('tFrame').checked && view === 'full';
+  for (const p of parts) if (p.name === 'Balance wheel-1') { const ghost = view === 'reg'; p.mesh.material.transparent = ghost; p.mesh.material.opacity = ghost ? 0.28 : 1; p.mesh.material.depthWrite = !ghost; p.mesh.material.needsUpdate = true; p.edges.material = ghost ? edgeFaint : edgeMat; }
+  for (const p of parts) if (p.frame) { p.mesh.material.opacity = see ? 0.16 : 1; p.mesh.material.depthWrite = !see; p.edges.material = see ? edgeFaint : edgeMat; }
+}
+const edgeFaint = new THREE.LineBasicMaterial({ color: 0xcfd5db, transparent: true, opacity: 0.22 });
+
+/* playback state */
+let t = 0, playing = false, speed = 1, hamShown = M.REST, wasLifted = false, rung = false, ringAt = T_REL, rewinding = null, lastTick = -1;
+function apply(time) {
+  const P = M.pose(Math.min(time, T_END), $('tTick').checked);
+  for (const g of ['main', 'A', 'B', 'C', 'D', 'E', 'Es', 'H']) pivots[g].p.rotation.z = P[g] * Math.PI / 180;
+  return P;
+}
+let actx = null;
+function audio() { if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { actx = null; } } if (actx && actx.state === 'suspended') actx.resume().catch(() => {}); }
+function tick() {
+  if (!actx || !$('tSnd').checked || speed > 1) return;
+  const n = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+  o.type = 'square'; o.frequency.value = 2400; g.gain.setValueAtTime(0.035, n); g.gain.exponentialRampToValueAtTime(0.0001, n + 0.025);
+  o.connect(g).connect(actx.destination); o.start(n); o.stop(n + 0.03);
+}
+function bell() {
+  const fl = $('flash'); fl.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => fl.classList.remove('on')));
+  if (!actx || !$('tSnd').checked) return;
+  const n = actx.currentTime;
+  for (const [f, a, d] of [[1180, .22, 2.4], [2360 * 1.17, .09, 1.4], [1180 * 3.9, .05, .7], [1180 * 0.5, .06, 1.8]]) {
+    const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, n); g.gain.exponentialRampToValueAtTime(a, n + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, n + d);
+    o.connect(g).connect(actx.destination); o.start(n); o.stop(n + d + .05);
+  }
+}
+const fmt = s => { s = Math.max(0, s); const m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1); };
+function ui(P) {
+  $('clock').firstChild.nodeValue = fmt(t);
+  $('fill').style.width = (Math.min(t, SCALE) / SCALE * 100) + '%';
+  const unw = Math.max(0, Math.min(90, P.a + 0.25));
+  $('rKnob').textContent = unw.toFixed(1) + '° of 90°';
+  $('rEsc').textContent = Math.max(0, Math.min(24, (P.D + 24) / 360)).toFixed(2) + ' of 24 turns';
+  $('rBal').textContent = Math.min(360, Math.floor(Math.min(t, T_END) / 0.5)) + ' of 360';
+  $('rAng').textContent = (P.E >= 0 ? '+' : '') + P.E.toFixed(1) + '°';
+  const lifted = hamShown > M.REST + 0.05;
+  $('rHam').textContent = rung ? 'struck the bell at ' + ringAt.toFixed(1) + ' s' : lifted ? 'lifted by cam, +' + (hamShown - M.REST).toFixed(2) + '°' : 'resting on bell';
+  const st = $('status');
+  st.classList.toggle('bell', rung);
+  st.textContent = rewinding ? 'Winding the knob back a quarter turn…' : rung && t >= T_END ? 'Ding. Bell at ' + fmt(ringAt) + ', inside the 2:58–3:02 band. Spring run down.' : rung ? 'Ding. Bell at ' + fmt(ringAt) + '.' :
+    !playing && t === 0 ? 'Wound a quarter turn and ready to run.' : !playing ? 'Paused: the brake holds the balance wheel.' :
+    t >= T_LIFT ? 'The end cam is lifting the hammer.' : 'Running: the balance lets one tooth pass every 0.5 s.';
+  $('play').textContent = playing ? 'Pause' : t >= T_END ? 'Run again' : t > 0 ? 'Resume' : 'Start';
+}
+function setPlaying(v) { playing = v; if (brakeMat) brakeMat.emissive.setHex(!v && t > 0 && t < T_END ? 0x7a3a00 : 0x000000); }
+function jump(s) { audio(); rewinding = null; t = s; rung = s > T_REL; ringAt = T_REL; wasLifted = false; hamShown = M.lift(M.pose(s, false).a); lastTick = Math.floor(s / 0.25); setPlaying(true); }
+$('play').onclick = () => { audio(); if (rewinding) return; if (t >= T_END) { startRewind(true); return; } setPlaying(!playing); };
+$('reset').onclick = () => { audio(); startRewind(false); };
+function startRewind(thenPlay) { setPlaying(false); rewinding = { from: t, start: performance.now(), thenPlay }; }
+document.querySelectorAll('[data-speed]').forEach(b => b.onclick = () => { speed = +b.dataset.speed; document.querySelectorAll('[data-speed]').forEach(c => c.setAttribute('aria-pressed', c === b)); });
+document.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => jump(+b.dataset.jump));
+document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => applyView(b.dataset.view));
+$('tFrame').onchange = setFrame;
+document.addEventListener('keydown', e => { if (e.target.closest('input')) return; if (e.code === 'Space') { e.preventDefault(); $('play').click(); } });
+
+/* hover names */
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(); let hoverAt = 0;
+renderer.domElement.addEventListener('pointermove', e => {
+  if (performance.now() - hoverAt < 60) return; hoverAt = performance.now();
+  const r = renderer.domElement.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(parts.filter(p => p.mesh.visible && !(p.frame && p.mesh.material.opacity < 1)).map(p => p.mesh), false)[0];
+  const tip = $('tip');
+  if (!hit) { tip.style.display = 'none'; return; }
+  const p = hit.object.userData, nm = NICE[p.name] || p.native.replace(/ M3 x 8$/, ' M3×8');
+  tip.textContent = ''; const b = document.createElement('b'); b.textContent = nm; const s = document.createElement('span'); s.textContent = ' · ' + KIND[p.kind] + ' · layer ' + p.layer; tip.append(b, s);
+  tip.style.display = 'block'; tip.style.left = Math.min(e.clientX - r.left + 14, r.width - tip.offsetWidth - 8) + 'px'; tip.style.top = (e.clientY - r.top + 14) + 'px';
+});
+renderer.domElement.addEventListener('pointerleave', () => { $('tip').style.display = 'none'; });
+
+function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+const ro = new ResizeObserver(resize); ro.observe(stage);
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (rewinding) {
+    const k = Math.min(1, (now - rewinding.start) / 1200); t = rewinding.from * (1 - (k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2));
+    rung = false; wasLifted = false;
+    if (k >= 1) { t = 0; const tp = rewinding.thenPlay; rewinding = null; lastTick = 0; setPlaying(tp); }
+  } else if (playing) {
+    t += dt * speed;
+    if (t >= T_END) { t = T_END; setPlaying(false); }
+  }
+  if (parts.length) {
+    const P = apply(t);
+    const target = rewinding ? M.REST : P.hammer;
+    if (target >= hamShown) hamShown = target; else hamShown = Math.max(target, hamShown - dt * 60);
+    if (hamShown > M.REST + 1) wasLifted = true;
+    if (wasLifted && hamShown <= M.REST + 1e-6 && !rewinding) { wasLifted = false; rung = true; ringAt = t; bell(); }
+    pivots.hammer.p.rotation.z = hamShown * Math.PI / 180;
+    const n = Math.floor(t / 0.25); if (playing && n !== lastTick && $('tTick').checked) { lastTick = n; tick(); } else if (!playing) lastTick = n;
+    ui(P);
+  }
+  controls.update(); renderer.render(scene, camera); placeLabels();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+load().catch(err => { $('load').textContent = 'The model did not load: ' + err.message; });
+}
+</script>
+</body>
+</html>
