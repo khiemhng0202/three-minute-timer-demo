@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Three-minute timer live demo</title>
-<meta name="claude:search" content="Interactive 3D playback of a spring-and-balance-wheel mechanical timer that runs for three minutes and rings a bell. Viewers start, pause, speed up or skip the run, orbit the model and hover parts to name them, while a stopwatch, gear readouts and a progress bar track the run. Dark engineering viewer in the style of a CAD motion study.">
 <link rel="icon" href="data:,">
+<meta name="claude:search" content="Interactive 3D playback of a spring-and-balance-wheel mechanical timer that runs for three minutes and rings a bell. Viewers start, pause, speed up or skip the run, orbit the model and hover parts to name them, while a stopwatch, gear readouts and a progress bar track the run. A side-by-side stereo view and a VR headset mode are included. Dark engineering viewer in the style of a CAD motion study.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
 <style>
@@ -17,6 +17,7 @@
 :root{color-scheme:dark;--bg:#141619;--panel:#1b1e22;--line:#2b3036;--ink:#eef0f2;--mute:#9aa3ad;--amber:#f2a93b;--brass:#d2ad5c;--ok:#7fd1a8}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Inter Tight",system-ui,-apple-system,Segoe UI,sans-serif;overflow-x:clip}
 header{padding:18px max(3vw,16px) 10px;display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline;justify-content:space-between}
 h1{font-size:clamp(24px,3vw,34px);line-height:1.05;margin:0;font-weight:600;text-wrap:balance}
@@ -89,6 +90,8 @@ footer p{margin:6px 0}
       <button class="chip" data-view="gears" aria-pressed="false">Gear train</button>
       <button class="chip" data-view="bell" aria-pressed="false">Cam and bell</button>
       <button class="chip" data-view="reg" aria-pressed="false">Escapement</button>
+      <button class="chip" id="stereo" aria-pressed="false">Side by side 3D</button>
+      <button class="chip" id="vr" hidden>Enter VR</button>
     </div>
     <div class="flash" id="flash"></div>
     <div id="labels"></div>
@@ -152,8 +155,9 @@ footer p{margin:6px 0}
   </aside>
 </main>
 <footer>
-  <p>Geometry: the team's STL exports, laser-cut gear DXFs and part positions from "Parts at start.json". Bearings and screws are drawn from catalogue sizes. Motion: the angle law in profile75.py that drives Cam timer.SLDASM (main shaft 0.5°/s, balance ±6.4° at 2 Hz, cam-lifted gravity hammer). With "Ticking" on, the escape wheel advances half a tooth at each balance swing instead of turning smoothly; it lands on the CAD angle every 0.25 s.</p>
-  <p>This is a kinematic playback, as is the SolidWorks one: it shows the intended motion and timing, not spring force or friction. In this law the cam drops the hammer at 179.9 s; the CAD playback logged bell contact at 180.21 s.</p>
+  <p>Geometry: the team's SolidWorks model of 11 December 2026, with the main shaft and the end cam as two parts. Bearings and the pan-head screws are drawn from their catalogue sizes. Motion: the angles of the team's SolidWorks playback (main shaft 0.5° per second, balance ±6.4° at 2 Hz, hammer lifted by the cam). With "Ticking escapement" on, the escape wheel moves half a tooth at each balance swing instead of turning smoothly.</p>
+  <p>This is a kinematic playback, like the SolidWorks one. It shows the intended motion and timing, not spring force or friction. Here the cam drops the hammer at 179.9 s. The SolidWorks playback recorded bell contact at 180.35 s.</p>
+  <p>VR: open this page in the browser of a VR headset and choose "Enter VR". The trigger starts and pauses the timer, and the thumbstick turns it. "Side by side 3D" shows one picture for each eye, for a phone in a cardboard viewer.</p>
 </footer>
 <script src="three.min.js"></script>
 <script src="OrbitControls.js"></script>
@@ -178,7 +182,8 @@ controls.enableDamping = true; controls.dampingFactor = 0.08; controls.minDistan
 scene.add(new THREE.HemisphereLight(0xf2f4f8, 0x30343a, 0.75));
 const key = new THREE.DirectionalLight(0xffffff, 0.85); key.position.set(160, 220, 260); scene.add(key);
 const fill = new THREE.DirectionalLight(0xd8e4ff, 0.35); fill.position.set(-220, -60, -180); scene.add(fill);
-const root = new THREE.Group(); root.position.set(0, 0, -39.5); scene.add(root);
+const root = new THREE.Group(); root.position.set(0, 0, -39.5);
+const rig = new THREE.Group(); rig.add(root); scene.add(rig); // the headset mode scales and moves this group
 
 const C = { pale: 0xf3d29b, frame: 0x9aa1a9, print: 0xd9dde2, cut: 0xf3f1eb, reg: 0xf2a93b, brass: 0xd2ad5c, bearing: 0x8d959e, screw: 0x454b52 };
 const FRAME = /^(Front with|Rear with|Corner post|Twin bearing|Front screw|Rear and bell screw M3 x 8-[1-4])/;
@@ -206,7 +211,7 @@ function matFor(o) {
 const edgeMat = new THREE.LineBasicMaterial({ color: 0x111316, transparent: true, opacity: 0.55 });
 
 async function load() {
-  const res = await fetch('model.json');
+  const res = await fetch('model.json?v=2026-12-31');
   const total = +res.headers.get('Content-Length') || 2750000;
   const reader = res.body.getReader(); const chunks = []; let got = 0;
   for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; $('load').textContent = 'Loading the CAD model… ' + (got / 1048576).toFixed(1) + ' of ' + (total / 1048576).toFixed(1) + ' MB'; }
@@ -234,7 +239,7 @@ async function load() {
 const LAB = [
   ['Balance wheel-1', 'Balance wheel', 'reg', 'bottom', 'full gears'], ['Balance wheel-1', 'Balance wheel (ghosted)', 'reg', 'top', 'reg'], ['G09', 'Escape wheel', 'reg', 'bottom', 'gears reg'], ['G11', '48T gear on rocker shaft', '', 'top', 'reg'],
   ['Gravity hammer-1', 'Hammer', 'bell', 'top', 'full bell'], ['Bell cup-1', 'Bell', 'bell', 'top', 'full bell'], ['G01', '72T drive gear', '', 'top', 'full gears'],
-  ['Winding knob-1', 'Winding knob', '', 'bottom', 'gears'], ['Main shaft and end cam-1', 'Main shaft and end cam', '', 'bottom', 'bell']
+  ['Winding knob-1', 'Winding knob', '', 'bottom', 'gears'], ['Removable end cam-1', 'Removable end cam', '', 'bottom', 'bell']
 ];
 const labels = [];
 function makeLabels() {
@@ -249,7 +254,7 @@ const tmp = new THREE.Vector3();
 function placeLabels() {
   const show = $('tLab').checked, w = stage.clientWidth, h = stage.clientHeight;
   for (const L of labels) {
-    if (!show || !L.p.mesh.visible || !L.views.includes(view)) { L.el.style.display = 'none'; continue; }
+    if (!show || stereoOn || !L.p.mesh.visible || !L.views.includes(view)) { L.el.style.display = 'none'; continue; }
     tmp.copy(L.v).applyMatrix4(root.matrixWorld).project(camera);
     if (tmp.z > 1) { L.el.style.display = 'none'; continue; }
     L.el.style.display = 'block'; L.el.style.left = ((tmp.x + 1) / 2 * w) + 'px'; L.el.style.top = ((1 - tmp.y) / 2 * h) + 'px';
@@ -259,8 +264,8 @@ function placeLabels() {
 /* views, like the A / G / B keys of the team's SolidWorks player */
 const VIEWS = {
   full: { show: () => true, cam: [215, 130, 150], tgt: [0, 0, 0] },
-  gears: { show: p => /^(G0|G1|Shaft|Winding|Main shaft|Balance wheel|Rocking)/.test(p.name), cam: [205, 95, 120], tgt: [0, 0, 8] },
-  bell: { show: p => /^(Gravity hammer|Main shaft|Bell cup|Rear and bell screw M3 x 8-[56])/.test(p.name), cam: [0, 10, -190], tgt: [0, 8, -15] },
+  gears: { show: p => /^(G0|G1|Shaft|Winding|Main shaft|Removable end cam|Balance wheel|Rocking)/.test(p.name), cam: [205, 95, 120], tgt: [0, 0, 8] },
+  bell: { show: p => /^(Gravity hammer|Main shaft|Removable end cam|Bell cup|Rear and bell screw M3 x 8-[56])/.test(p.name), cam: [0, 10, -190], tgt: [0, 8, -15] },
   reg: { show: p => /^(G08|G09|G10|G11|Shaft D|Shaft E|Shaft H|Rocking|Balance wheel)/.test(p.name), cam: [-95, -25, -165], tgt: [-8, -8, 18] }
 };
 let view = 'full';
@@ -351,7 +356,7 @@ renderer.domElement.addEventListener('pointermove', e => {
 });
 renderer.domElement.addEventListener('pointerleave', () => { $('tip').style.display = 'none'; });
 
-function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function resize() { if (renderer.xr.isPresenting) return; const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 const ro = new ResizeObserver(resize); ro.observe(stage);
 
 let last = performance.now();
@@ -375,10 +380,45 @@ function frame(now) {
     const n = Math.floor(t / 0.25); if (playing && n !== lastTick && $('tTick').checked) { lastTick = n; tick(); } else if (!playing) lastTick = n;
     ui(P);
   }
-  controls.update(); renderer.render(scene, camera); placeLabels();
-  requestAnimationFrame(frame);
+  if (renderer.xr.isPresenting) { turnInVR(dt); renderer.render(scene, camera); return; }
+  controls.update();
+  if (stereoOn) drawStereo(); else renderer.render(scene, camera);
+  placeLabels();
 }
-requestAnimationFrame(frame);
+renderer.setAnimationLoop(frame);
+
+/* side-by-side view for a phone in a cardboard viewer */
+const eyes = new THREE.StereoCamera(); eyes.aspect = 0.5; let stereoOn = false;
+function drawStereo() {
+  const w = stage.clientWidth, h = stage.clientHeight, d = camera.position.distanceTo(controls.target);
+  camera.fov = 360 / Math.PI * Math.atan(Math.tan(Math.PI / 12) * Math.max(1, 0.85 * 2 * h / w)); camera.updateProjectionMatrix(); // widen so the whole model fits each half
+  camera.focus = d; eyes.eyeSep = d / 30; camera.updateMatrixWorld(); eyes.update(camera); camera.fov = 30; camera.updateProjectionMatrix();
+  renderer.setScissorTest(true);
+  [[eyes.cameraL, 0], [eyes.cameraR, w / 2]].forEach(([c, x]) => { renderer.setScissor(x, 0, w / 2, h); renderer.setViewport(x, 0, w / 2, h); renderer.render(scene, c); });
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, w, h);
+}
+$('stereo').onclick = () => { stereoOn = !stereoOn; $('stereo').setAttribute('aria-pressed', stereoOn); $('tip').style.display = 'none'; };
+
+/* headset mode: the timer stands 40 cm tall in front of the viewer */
+let turn = 0;
+function turnInVR(dt) {
+  for (const s of renderer.xr.getSession().inputSources) { const a = s.gamepad && s.gamepad.axes; if (!a) continue; const x = a.length > 2 ? a[2] : a[0] || 0; if (Math.abs(x) > 0.15) turn += x * dt * 1.5; }
+  rig.rotation.y = turn;
+}
+async function enterVR() {
+  try {
+    const s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
+    renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType((s.enabledFeatures || ['local-floor']).includes('local-floor') ? 'local-floor' : 'local');
+    const floor = (s.enabledFeatures || ['local-floor']).includes('local-floor');
+    const was = { near: camera.near, far: camera.far, pos: camera.position.clone(), quat: camera.quaternion.clone() };
+    camera.near = 0.05; camera.far = 50; turn = 0.6; rig.scale.setScalar(0.005); rig.position.set(0, floor ? 1.2 : -0.3, -0.9); scene.background = new THREE.Color(0x16191c);
+    s.addEventListener('select', () => $('play').click());
+    s.addEventListener('end', () => { renderer.xr.enabled = false; scene.background = null; rig.scale.setScalar(1); rig.position.set(0, 0, 0); rig.rotation.y = 0; camera.near = was.near; camera.far = was.far; camera.position.copy(was.pos); camera.quaternion.copy(was.quat); setTimeout(() => { resize(); controls.update(); }, 50); });
+    audio(); await renderer.xr.setSession(s);
+  } catch (e) { $('status').textContent = 'VR could not start in this browser. Side by side 3D still works.'; }
+}
+$('vr').onclick = enterVR;
+if (navigator.xr) navigator.xr.isSessionSupported('immersive-vr').then(ok => { $('vr').hidden = !ok; }).catch(() => {});
 load().catch(err => { $('load').textContent = 'The model did not load: ' + err.message; });
 }
 </script>
